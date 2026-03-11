@@ -1,0 +1,97 @@
+import re
+from collections import Counter
+import spacy
+
+nlp = spacy.load("ru_core_news_sm")
+
+def _get_symbols_stats(text: str) -> dict:
+    return dict(Counter(text))
+
+def get_text_stats(text: str) -> dict:
+    paragraphs = [p for p in re.split(r'\n{2,}', text.strip()) if p.strip()]
+    sentences = [s for s in re.split(r'[.!?]+', text) if s.strip()]
+    words = [w for w in re.split(r'\W+', text) if w.strip()]
+    
+    return {
+        "paragraphs_count": len(paragraphs),
+        "sentences_count": len(sentences),
+        "words_count": len(words),
+        "symbols": _get_symbols_stats(text)
+    }
+
+def get_pos_stats(text: str) -> dict:
+    doc = nlp(text)
+    return dict(Counter([token.pos_ for token in doc if token.pos_ != "SPACE"]))
+      from rich.console import Console
+from rich.table import Table
+
+console = Console()
+
+def render_stats_to_console(stats: dict, pos_stats: dict = None):
+    console.print("[bold green]Базовая статистика:[/bold green]")
+    table = Table(show_header=True, header_style="bold magenta")
+    table.add_column("Метрика")
+    table.add_column("Значение")
+    
+    table.add_row("Абзацы", str(stats.get("paragraphs_count", 0)))
+    table.add_row("Предложения", str(stats.get("sentences_count", 0)))
+    table.add_row("Слова", str(stats.get("words_count", 0)))
+    console.print(table)
+
+    if pos_stats:
+        console.print("\n[bold blue]Части речи (POS):[/bold blue]")
+        pos_table = Table(show_header=True, header_style="bold cyan")
+        pos_table.add_column("Часть речи")
+        pos_table.add_column("Количество")
+        for pos, count in pos_stats.items():
+            pos_table.add_row(pos, str(count))
+        console.print(pos_table)
+      import json
+from pathlib import Path
+
+def save_to_file(output_path: str, data: dict):
+    path = Path(output_path)
+    mode = 'w'
+
+    if path.exists():
+        choice = input(f"Файл {path} существует. Перезаписать (w), дописать (a), изменить путь (c)? [w/a/c]: ").strip().lower()
+        if choice == 'c':
+            path = Path(input("Введите новый путь: ").strip())
+        elif choice == 'a':
+            mode = 'a'
+    
+    with path.open(mode, encoding='utf-8') as f:
+        if mode == 'a':
+            f.write("\n")
+        json.dump(data, f, ensure_ascii=False, indent=4)
+              import re
+from collections import Counter
+import spacy
+from nltk.stem.snowball import SnowballStemmer
+
+nlp = spacy.load("ru_core_news_sm")
+stemmer = SnowballStemmer("russian")
+
+def get_top_words(text: str, top_n: int = 10, mode: str = "basic", pos_filters: list = None) -> list:
+    if mode == "lemma" or pos_filters:
+        doc = nlp(text)
+        words = []
+        for token in doc:
+            if token.is_stop or token.is_punct or token.is_space:
+                continue
+            if pos_filters and token.pos_ not in pos_filters:
+                continue
+            
+            if mode == "lemma":
+                words.append(token.lemma_.lower())
+            else:
+                words.append(token.text.lower())
+    else:
+        words = [w.lower() for w in re.findall(r'[а-яА-Яa-zA-Z]+', text)]
+        stop_words = {"и", "в", "на", "с", "что", "как", "а", "то", "не"} 
+        words = [w for w in words if w not in stop_words]
+        
+        if mode == "stem":
+            words = [stemmer.stem(w) for w in words]
+
+    return Counter(words).most_common(top_n)
